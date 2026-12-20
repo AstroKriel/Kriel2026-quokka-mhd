@@ -16,7 +16,11 @@ import numpy
 from numpy import typing as numpy_typing
 
 ## personal
-from aegir import exact_solution, mhd_state
+from aegir import (
+    exact_solution,
+    mhd_state,
+    reference_problems,
+)
 from jormi.ww_fields import cartesian_axes
 from jormi.ww_io import manage_io
 from jormi.ww_plots import (
@@ -52,21 +56,10 @@ class ProblemSetup:
     """Physical setup parameters mirrored from the TOML config of the quokka simulation."""
 
     discontinuity_position: float
-    magnetic_field_normal: float
-    gamma: float
 
     def __post_init__(
         self,
     ) -> None:
-        validate_types.ensure_finite_float(
-            param=self.magnetic_field_normal,
-            param_name="magnetic_field_normal",
-        )
-        validate_types.ensure_finite_float(
-            param=self.gamma,
-            param_name="gamma",
-            require_positive=True,
-        )
         validate_types.ensure_in_bounds(
             param=self.discontinuity_position,
             min_value=0.0,
@@ -84,14 +77,7 @@ ROOT_DIR: Path = Path(__file__).parents[3]
 DATASET_DIR: Path = ROOT_DIR / "datasets/problems/ryu-jones-2a-shock-tube/num_cells=512"
 FIGURE_PATH: Path = ROOT_DIR / "figures/problems/ryu-jones-2a-shock-tube/num_cells=512/scheme-comparison.png"
 
-## the blank row between the emf compute and emf averaging legend entries is drawn at this fraction of the legend text size
-EMF_LEGEND_GAP_TEXT_SCALE: float = 0.65
-
-PROBLEM_SETUP: ProblemSetup = ProblemSetup(
-    discontinuity_position=0.5,
-    magnetic_field_normal=0.5641895835477562,
-    gamma=5.0 / 3.0,
-)
+PROBLEM_SETUP: ProblemSetup = ProblemSetup(discontinuity_position=0.5)
 
 ##
 ## === HELPER FUNCTIONS
@@ -145,30 +131,8 @@ def load_sim_profiles(
 
 
 def compute_exact_profiles() -> ShockTubeProfiles:
-    left_state = mhd_state.PrimitiveState(
-        density=1.08,
-        velocity_normal=1.2,
-        velocity_transverse_1=0.01,
-        velocity_transverse_2=0.5,
-        magnetic_field_transverse_1=1.0155412503859613,
-        magnetic_field_transverse_2=PROBLEM_SETUP.magnetic_field_normal,
-        pressure=0.95,
-    )
-    right_state = mhd_state.PrimitiveState(
-        density=1.0,
-        velocity_normal=0.0,
-        velocity_transverse_1=0.0,
-        velocity_transverse_2=0.0,
-        magnetic_field_transverse_1=1.1283791670955125,
-        magnetic_field_transverse_2=left_state.magnetic_field_transverse_2,
-        pressure=1.0,
-    )
-    riemann_solution = exact_solution.solve_riemann_problem(
-        left_state=left_state,
-        right_state=right_state,
-        magnetic_field_normal=PROBLEM_SETUP.magnetic_field_normal,
-        gamma=PROBLEM_SETUP.gamma,
-    )
+    riemann_problem = reference_problems.build_ryu_jones_2a_problem()
+    riemann_solution = exact_solution.solve_riemann_problem(riemann_problem=riemann_problem)
     example_sim_dir = DATASET_DIR / "hlld" / shock_tubes.get_sim_tag(
         emf_compute_tag=shock_tubes.EMFComputeScheme.Q26.as_tag,
         emf_averaging_tag=shock_tubes.EMFAveragingScheme.B25.as_tag,
@@ -199,9 +163,9 @@ def compute_exact_profiles() -> ShockTubeProfiles:
             field_value=numpy.array(
                 [
                     mhd_state.compute_total_energy(
-                        state=_solution,
-                        magnetic_field_normal=PROBLEM_SETUP.magnetic_field_normal,
-                        gamma=PROBLEM_SETUP.gamma,
+                        primitive_state=_solution,
+                        magnetic_field_normal=riemann_problem.magnetic_field_normal,
+                        gamma=riemann_problem.gamma,
                     ) for _solution in sampled_solution
                 ],
             ),
@@ -307,24 +271,38 @@ def add_emf_scheme_legend(
     *,
     panel: manage_figure.Panel,
 ) -> None:
-    """Key the emf compute schemes (label colour) above the emf averaging schemes (marker), split by a blank row."""
+    """Key the emf compute schemes (label colour) in one legend, above the emf averaging schemes (marker) in another."""
     compute_artists: list[str | None] = [None for _ in shock_tubes.EMFComputeScheme]
     compute_labels = [_scheme.value.label for _scheme in shock_tubes.EMFComputeScheme]
     compute_colors = [_scheme.value.color for _scheme in shock_tubes.EMFComputeScheme]
     averaging_artists: list[str | None] = [_scheme.value.marker for _scheme in shock_tubes.EMFAveragingScheme]
     averaging_labels = [_scheme.value.label for _scheme in shock_tubes.EMFAveragingScheme]
     averaging_colors = ["black" for _ in shock_tubes.EMFAveragingScheme]
-    legend = annotate_panel.add_custom_legend(
+    anchor_point_fraction = (0.0, 0.985)
+    compute_legend = annotate_panel.add_custom_legend(
         panel=panel,
-        artists=compute_artists + [None] + averaging_artists,
-        labels=compute_labels + [""] + averaging_labels,
-        colors=compute_colors + ["black"] + averaging_colors,
-        marker_size_pt=4,
-        anchor_point_fraction=(0.0, 0.985),
+        artists=compute_artists,
+        labels=compute_labels,
+        colors=[*compute_colors],
+        anchor_point_fraction=anchor_point_fraction,
         anchor_at_corner=box_positions.Positions.Corner.TopLeft,
     )
-    gap_text = legend.get_texts()[len(compute_labels)]
-    gap_text.set_fontsize(EMF_LEGEND_GAP_TEXT_SCALE * gap_text.get_fontsize())
+    averaging_legend = annotate_panel.add_custom_legend(
+        panel=panel,
+        artists=averaging_artists,
+        labels=averaging_labels,
+        colors=[*averaging_colors],
+        marker_size_pt=4,
+        anchor_point_fraction=anchor_point_fraction,
+        anchor_at_corner=box_positions.Positions.Corner.TopLeft,
+    )
+    shock_tubes.stack_legend_next_to(
+        panel=panel,
+        legend=averaging_legend,
+        neighbour_legend=compute_legend,
+        anchor_point_fraction=anchor_point_fraction,
+        stack_below=True,
+    )
 
 
 ##
@@ -349,8 +327,8 @@ def main() -> None:
                 legend_level=text_size_params.compute_level_at_size(text_size_pt=legend_size),
             ),
             legend_params=style_figure.LegendParams(
-                frame_margin_em=0.0,
-                entry_text_gap_em=0.05,
+                frame_margin_em=0.5,
+                entry_text_gap_em=0.4,
             ),
         ),
     )

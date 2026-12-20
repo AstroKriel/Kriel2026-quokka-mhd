@@ -446,18 +446,15 @@ def plot_pdf_panel(
     time_palette: color_palettes.ColorPalette,
 ) -> None:
     for field_pdf in plotted_pdfs:
-        bin_centers, log10_densities = field_pdf.get_pdf(comp_index=0)
-        pdf_is_finite = numpy.isfinite(log10_densities)
         time_fraction = field_pdf.sim_time / problem_setup.period
         curve_color = time_palette.get_color(time_fraction)
-        panel.step(
-            bin_centers[pdf_is_finite],
-            log10_densities[pdf_is_finite],
-            where="mid",
+        plot_data.plot_pdf(
+            panel=panel,
+            estimated_pdf=field_pdf.get_estimated_pdf(comp_index=0),
             color=curve_color,
         )
-    panel.set_xlabel(r"$y \equiv \log_{10}\!\left(\Delta x\,|\nabla \cdot \vec{b}|\right)$")
-    panel.set_ylabel(r"$\log_{10}\!\left(\mathrm{PDF}(y)\right)$")
+    panel.set_xlabel(r"$y \equiv \log_{10}\!\left[\Delta x\,|\boldsymbol{\nabla} \cdot \boldsymbol{b}|\right]$")
+    panel.set_ylabel(r"$\log_{10}\!\left[\mathrm{PDF}[y]\right]$")
     panel.set_xlim(-63, -16)
     panel.set_ylim(-3, 0.5)
     add_range_bar(
@@ -635,7 +632,7 @@ def plot_slices_figure(
     add_color.add_colorbar(
         panels=panel_grid[0, 0],
         palette=divb_palette,
-        label=r"$10^{16} \ (\nabla \cdot \vec{b})$",
+        label=r"$10^{16} \ (\boldsymbol{\nabla} \cdot \boldsymbol{b})$",
         colorbar_side="top",
         colorbar_gap_pt=figure_params.figure_layout.panel_gaps.row_pt / 2.0,
         label_gap_pt=figure_params.frame_params.axis_label_gap_pt * 2.0,
