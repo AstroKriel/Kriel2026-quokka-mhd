@@ -14,7 +14,7 @@ import numpy
 from numpy import typing as numpy_typing
 
 ## personal
-from aegir import exact_solution, mhd_state, reference_problems
+from aegir import exact_solution, reference_problems
 from jormi.ww_fields import cartesian_axes
 from jormi.ww_io import manage_io
 from jormi.ww_plots import (
@@ -43,7 +43,6 @@ class ShockTubeProfiles:
     velocity_x2: shock_tubes.ProfileArrays
     magnetic_x1: shock_tubes.ProfileArrays
     magnetic_x2: shock_tubes.ProfileArrays
-    total_energy: shock_tubes.ProfileArrays
 
 
 @dataclass(frozen=True)
@@ -77,16 +76,19 @@ DISCONTINUITY_POSITION: float = 0.5
 ## plotting details
 PANEL_LAYOUT: tuple[PanelSpec, ...] = (
     PanelSpec(row_index=0, col_index=0, profile_name="density", axis_label=r"$\rho$"),
-    PanelSpec(row_index=0, col_index=1, profile_name="pressure", axis_label=r"$p$"),
-    PanelSpec(row_index=1, col_index=0, profile_name="velocity_x0", axis_label=r"$u_0$"),
-    PanelSpec(row_index=1, col_index=1, profile_name="total_energy", axis_label=r"$e_\mathrm{tot}$"),
-    PanelSpec(row_index=2, col_index=0, profile_name="velocity_x1", axis_label=r"$u_1$"),
-    PanelSpec(row_index=2, col_index=1, profile_name="magnetic_x1", axis_label=r"$b_1$"),
-    PanelSpec(row_index=3, col_index=0, profile_name="velocity_x2", axis_label=r"$u_2$"),
-    PanelSpec(row_index=3, col_index=1, profile_name="magnetic_x2", axis_label=r"$b_2$"),
+    PanelSpec(row_index=1, col_index=0, profile_name="pressure", axis_label=r"$p$"),
+    PanelSpec(row_index=2, col_index=0, profile_name="velocity_x0", axis_label=r"$u_0$"),
+    PanelSpec(row_index=1, col_index=1, profile_name="velocity_x1", axis_label=r"$u_1$"),
+    PanelSpec(row_index=2, col_index=1, profile_name="velocity_x2", axis_label=r"$u_2$"),
+    PanelSpec(row_index=1, col_index=2, profile_name="magnetic_x1", axis_label=r"$b_1$"),
+    PanelSpec(row_index=2, col_index=2, profile_name="magnetic_x2", axis_label=r"$b_2$"),
 )
-NUM_PANEL_ROWS: int = 4
+EMPTY_PANEL_POSITIONS: tuple[tuple[int, int], ...] = ((0, 1), (0, 2))
+NUM_PANEL_ROWS: int = 3
+NUM_PANEL_COLS: int = 3
 AXIS_X_RANGE: tuple[float, float] = (-0.5, 0.5)
+AXIS_X_TICKS: tuple[float, ...] = (-0.25, 0.0, 0.25)
+PANEL_GAP_PT: float = 5.0
 AXIS_Y_PADDING_FRACTION: float = 0.05
 NUM_REFERENCE_SAMPLES: int = 2001
 REFERENCE_PLOT_KWARGS: dict[str, Any] = {
@@ -152,9 +154,6 @@ def load_profile_snapshot(
             file_path=magnetic_path,
             comp_axis=cartesian_axes.CartesianAxis_3D.X2,
         ),
-        total_energy=shock_tubes.load_scalar_profile(
-            file_path=extracted_dir / f"total_energy-axis=x_0-index={index}.json",
-        ),
     )
     return ProfileSnapshot(
         sim_time=float(density_profile.sim_time),
@@ -199,7 +198,6 @@ def shift_profiles(
         velocity_x2=_shifted(profiles.velocity_x2),
         magnetic_x1=_shifted(profiles.magnetic_x1),
         magnetic_x2=_shifted(profiles.magnetic_x2),
-        total_energy=_shifted(profiles.total_energy),
     )
 
 
@@ -235,18 +233,6 @@ def compute_exact_profiles(
         velocity_x0=shock_tubes.ProfileArrays(
             position=sampled_domain,
             field_value=numpy.array([_solution.velocity_normal for _solution in sampled_solution]),
-        ),
-        total_energy=shock_tubes.ProfileArrays(
-            position=sampled_domain,
-            field_value=numpy.array(
-                [
-                    mhd_state.compute_total_energy(
-                        primitive_state=_solution,
-                        magnetic_field_normal=riemann_solution.riemann_problem.magnetic_field_normal,
-                        gamma=riemann_solution.riemann_problem.gamma,
-                    ) for _solution in sampled_solution
-                ],
-            ),
         ),
         velocity_x1=shock_tubes.ProfileArrays(
             position=sampled_domain,
@@ -352,8 +338,17 @@ def plot_frame(
             **SIM_PLOT_KWARGS,
         )
         panel.set_xlim(AXIS_X_RANGE)
+        panel.set_xticks(AXIS_X_TICKS)
         panel.set_ylim(axis_y_ranges[_panel_spec.profile_name])
-        panel.set_ylabel(_panel_spec.axis_label)
+        panel.set_yticks([])
+        annotate_panel.add_text(
+            panel=panel,
+            x_pos_fraction=0.05,
+            y_pos_fraction=0.7,
+            label=_panel_spec.axis_label,
+            x_alignment=box_positions.Positions.Side.Left,
+            y_alignment=box_positions.Positions.Side.Bottom,
+        )
     annotate_panel.add_text(
         panel=panel_grid[0, 0],
         x_pos_fraction=0.95,
@@ -362,18 +357,10 @@ def plot_frame(
         x_alignment=box_positions.Positions.Side.Right,
         y_alignment=box_positions.Positions.Side.Top,
     )
-    panel_grid[NUM_PANEL_ROWS - 1, 0].set_xlabel(r"$x_0 - x_\mathrm{shock}$")
-    panel_grid[NUM_PANEL_ROWS - 1, 1].set_xlabel(r"$x_0 - x_\mathrm{shock}$")
-    for _panel in panel_grid[:, 1]:
-        _panel.tick_params(
-            axis="y",
-            which="both",
-            left=True,
-            right=True,
-            labelleft=False,
-            labelright=True,
-        )
-        _panel.yaxis.set_label_position("right")
+    for _row_index, _col_index in EMPTY_PANEL_POSITIONS:
+        panel_grid[_row_index, _col_index].set_axis_off()
+    for _panel in panel_grid[NUM_PANEL_ROWS - 1, :]:
+        _panel.set_xlabel(r"$x_0 - x_\mathrm{shock}$")
 
 
 ##
@@ -392,10 +379,11 @@ def main() -> None:
     riemann_solution = solve_exact_riemann_problem()
     for _frame_index, _profile_snapshot in enumerate(profile_series):
         figure, panel_grid = manage_figure.create_figure(
-            num_panel_cols=2,
+            num_panel_cols=NUM_PANEL_COLS,
             num_panel_rows=NUM_PANEL_ROWS,
             panel_aspect_ratio=3.0 / 2.0,
-            panel_row_gap_pt=5.0,
+            panel_row_gap_pt=PANEL_GAP_PT,
+            panel_col_gap_pt=PANEL_GAP_PT,
             figure_layout=style_figure.FigureLayout(
                 figure_width=paper_style.page_width(fraction=0.85),
             ),
