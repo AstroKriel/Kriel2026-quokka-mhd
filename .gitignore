@@ -19,6 +19,8 @@ datasets/**
 !datasets/**/sim_params.toml
 figures/**
 !figures/**/
+!figures/schematics/*.svg
+!figures/schematics/*.blend
 
 ## tag to indicate a directory should be ignored; leave this last so it always wins
 *.gitignored/
