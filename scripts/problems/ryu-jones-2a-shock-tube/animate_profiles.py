@@ -14,7 +14,7 @@ import numpy
 from numpy import typing as numpy_typing
 
 ## personal
-from aegir import exact_solution, mhd_state
+from aegir import exact_solution, mhd_state, reference_problems
 from jormi.ww_fields import cartesian_axes
 from jormi.ww_io import manage_io
 from jormi.ww_plots import (
@@ -73,8 +73,6 @@ FRAMES_DIR: Path = FIGURE_DIR / "profiles-frames.gitignored"
 
 ## problem setup
 DISCONTINUITY_POSITION: float = 0.5
-MAGNETIC_FIELD_NORMAL: float = 0.5641895835477562
-GAMMA: float = 5.0 / 3.0
 
 ## plotting details
 PANEL_LAYOUT: tuple[PanelSpec, ...] = (
@@ -207,30 +205,9 @@ def shift_profiles(
 
 ## copied from `compute_exact_profiles` in `plot_scheme_comparison.py`
 def solve_exact_riemann_problem() -> exact_solution.RiemannSolution:
-    left_state = mhd_state.PrimitiveState(
-        density=1.08,
-        velocity_normal=1.2,
-        velocity_transverse_1=0.01,
-        velocity_transverse_2=0.5,
-        magnetic_field_transverse_1=1.0155412503859613,
-        magnetic_field_transverse_2=MAGNETIC_FIELD_NORMAL,
-        pressure=0.95,
-    )
-    right_state = mhd_state.PrimitiveState(
-        density=1.0,
-        velocity_normal=0.0,
-        velocity_transverse_1=0.0,
-        velocity_transverse_2=0.0,
-        magnetic_field_transverse_1=1.1283791670955125,
-        magnetic_field_transverse_2=left_state.magnetic_field_transverse_2,
-        pressure=1.0,
-    )
-    return exact_solution.solve_riemann_problem(
-        left_state=left_state,
-        right_state=right_state,
-        magnetic_field_normal=MAGNETIC_FIELD_NORMAL,
-        gamma=GAMMA,
-    )
+    riemann_problem = reference_problems.build_ryu_jones_2a_problem()
+    riemann_solution = exact_solution.solve_riemann_problem(riemann_problem=riemann_problem)
+    return riemann_solution
 
 
 ## copied from `plot_scheme_comparison.py`, sampled at `solution_time`
@@ -264,9 +241,9 @@ def compute_exact_profiles(
             field_value=numpy.array(
                 [
                     mhd_state.compute_total_energy(
-                        state=_solution,
-                        magnetic_field_normal=MAGNETIC_FIELD_NORMAL,
-                        gamma=GAMMA,
+                        primitive_state=_solution,
+                        magnetic_field_normal=riemann_solution.riemann_problem.magnetic_field_normal,
+                        gamma=riemann_solution.riemann_problem.gamma,
                     ) for _solution in sampled_solution
                 ],
             ),
