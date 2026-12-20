@@ -1,0 +1,7 @@
+## every equation of the talk, rendered by `render_equations.py` to `figures/equations/<name>.svg`
+## each entry: `latex` (maths only; paper macros from `paper/header/aliases.tex` are available)
+## and an optional `colour` (hex, without `#`; black when left out)
+
+[div-b-zero]
+latex = '\mNabla \cdot \mVector{b} = 0'
+colour = "2a6099"
