@@ -15,6 +15,7 @@ from matplotlib import collections as mpl_collections
 from matplotlib import lines as mpl_lines
 from matplotlib import patches as mpl_patches
 from matplotlib import ticker as mpl_ticker
+from matplotlib import typing as mpl_typing
 from numpy import typing as numpy_typing
 
 ## personal
@@ -84,7 +85,7 @@ FRAMES_DIR: Path = FIGURE_DIR / "div-b-dynamic-refinement-frames.gitignored"
 
 ## plotting details
 AXIS_BOUNDS: tuple[tuple[float, float], tuple[float, float]] = ((-1.5, 1.5), (-1.0, 1.0))
-BOX_EDGE_LINESTYLE: str = "--"
+BOX_EDGE_LINESTYLE: mpl_typing.LineStyleType = "--"
 BOX_EDGE_LINEWIDTH_PT: float = 0.5
 FRAMES_PER_SECOND: int = 24
 
